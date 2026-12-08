@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.5] — 2026-12-08
+
 ### Fixed
 - **`>5 MB E *.txt` searched for something else.** A unit typed one space
   away from its number (`>5 MB`) became a size of 5 *bytes* plus a name
