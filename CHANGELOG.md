@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`>5 MB E *.txt` searched for something else.** A unit typed one space
+  away from its number (`>5 MB`) became a size of 5 *bytes* plus a name
+  search for "mb", and the `E` / `AND` that the help text talked about became
+  a name too — so the search returned small files with "mb" and "e" in their
+  names. Both spellings now mean what they say, the help shows `*.txt >5MB`,
+  and every search shows a line saying how it was understood.
+- A test wrote two fake drives ("a", "b") into the real registry on every run.
+
+### Added
+- **OR in search:** `FTM OU 15 OU 38` (or `OR`, or `FTM|15|38`) matches any of
+  the names, and still combines with AND with the rest:
+  `kind:tabelas FTM 15 OU 38`.
+- `find_in_excel.py`: searches *inside* the Excel files of an indexed drive
+  (the index only knows names and paths). Read-only, standard library only;
+  the drive has to be mounted.
+
 ## [1.6.4] — 2026-11-08
 
 ### Fixed

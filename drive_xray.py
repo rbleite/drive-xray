@@ -5043,6 +5043,92 @@ def _normalise_terms(tokens: list[tuple[str, bool]]) -> list[str]:
 
         emit(text)
         i += 1
+    return _group_alternatives(
+        *_drop_connectives(*_glue_size_units(out, out_quoted)))
+
+
+# ">5 MB" — the unit typed one space away from its number
+_UNIT_RE = re.compile(r"^(?:[KMGTP]B?|B)$", re.I)
+_SIZE_NO_UNIT_RE = re.compile(
+    r"^(?:(?:size|bytes)\s*(?:>=|<=|>|<|=|:)|>=|<=|>|<)\s*\d+(?:[.,]\d+)?$",
+    re.I)
+# the word people type between terms because the help says "combine with AND"
+_CONNECTIVES = {"E", "e", "AND", "&", "&&", "+"}
+
+
+def _glue_size_units(terms: list[str], quoted: list[bool]
+                     ) -> tuple[list[str], list[bool]]:
+    """`>5 MB` arrived as `>5` and `MB`: a size of 5 BYTES plus a name search
+    for "mb". It returned every file with "mb" in its name (number, assembly,
+    Leg4Mb...) at any size, and looked like an answer. A unit standing alone
+    right after a unitless size comparison belongs to that number."""
+    out: list[str] = []
+    out_q: list[bool] = []
+    for text, q in zip(terms, quoted):
+        if (not q and out and not out_q[-1] and _UNIT_RE.match(text)
+                and _SIZE_NO_UNIT_RE.match(out[-1])):
+            out[-1] += text
+            continue
+        out.append(text)
+        out_q.append(q)
+    return out, out_q
+
+
+def _drop_connectives(terms: list[str], quoted: list[bool]
+                      ) -> tuple[list[str], list[bool]]:
+    """Terms already combine with AND, so an `E` / `AND` / `&` typed BETWEEN
+    two terms is the user spelling that out, not a name to look for: `>5MB E
+    *.txt` used to demand the letter "e" in the file name as well. Only a
+    connective with a term on each side is dropped; quote it to search for it.
+    Lowercase `and` is left alone -- it is a real word in file names."""
+    last = len(terms) - 1
+    kept = [(text, q) for i, (text, q) in enumerate(zip(terms, quoted))
+            if q or not (0 < i < last and text in _CONNECTIVES)]
+    return [t for t, _q in kept], [q for _t, q in kept]
+
+
+# "FTM OU 15 OU 38" / "FTM OR 15" / "FTM|15|38" — any of these names
+_OR_WORDS = {"OU", "OR", "|", "||"}
+
+
+def _group_alternatives(terms: list[str], quoted: list[bool]) -> list:
+    """Everything combined with AND, so "an Excel with FTM or 15 or 38 in the
+    name" took three searches. `FTM OU 15 OU 38` (or `OR`, or `FTM|15|38`) is
+    now ONE term that any of the names satisfies, and it still combines with
+    AND with the rest: `*.xls* FTM OU 15` is (*.xls*) AND (FTM OR 15).
+
+    An alternation comes back as a tuple of its names; parse_query refuses
+    one that mixes in a size, a date or a field, rather than guess what
+    `>5GB OU type:folder` was meant to bind to. Quote the word to search for
+    it: `"ou"`."""
+    # a|b|c typed without spaces: same thing as a | b | c
+    flat: list[tuple[str, bool]] = []
+    for text, q in zip(terms, quoted):
+        parts = text.split("|")
+        if (not q and len(parts) > 1 and all(parts)
+                and not _BARE_CMP_RE.match(text)
+                and not _FIELD_CMP_RE.match(text)):
+            for n, part in enumerate(parts):
+                if n:
+                    flat.append(("|", False))
+                flat.append((part, False))
+        else:
+            flat.append((text, q))
+
+    out: list = []
+    i = 0
+    while i < len(flat):
+        text, q = flat[i]
+        is_or = (not q and text.upper() in _OR_WORDS
+                 and out and i + 1 < len(flat))
+        if is_or:
+            prev = out.pop()
+            group = prev if isinstance(prev, tuple) else (prev,)
+            out.append(group + (flat[i + 1][0],))
+            i += 2
+            continue
+        out.append(text)
+        i += 1
     return out
 
 
@@ -5090,13 +5176,29 @@ def parse_query(query: str) -> dict:
     started, `>2024` is after it ended, `>=2024` from its start, `<=2024`
     until its end.
     """
-    f: dict = {"names": [], "paths": [], "drives": [], "is_dir": None,
+    f: dict = {"names": [], "any_names": [], "paths": [], "drives": [],
+               "is_dir": None,
                "size_min": None, "size_max": None,
                "mtime_min": None, "mtime_max": None, "kinds": [], "exts": set()}
     if not query or not query.strip():
         raise QueryError("empty query")
 
     for term in _split_terms(query):
+        if isinstance(term, tuple):             # FTM OU 15 OU 38
+            group = []
+            for alt in term:
+                fm = _FIELD_CMP_RE.match(alt)
+                if fm and fm.group(1).lower() == "name" and fm.group(2) == ":":
+                    alt = fm.group(3)           # a quoted phrase
+                elif fm or _BARE_CMP_RE.match(alt):
+                    raise QueryError(
+                        f"OR/OU only works between names, not {alt!r} — "
+                        f"try something like '*.xlsx FTM OU 15'")
+                if alt:
+                    group.append(alt.lower())
+            if group:
+                f["any_names"].append(group)
+            continue
         m = _BARE_CMP_RE.match(term)
         if m:                                   # bare >20GB / <100MB
             _apply_size(f, m.group(1), m.group(2))
@@ -5140,11 +5242,38 @@ def parse_query(query: str) -> dict:
             continue
         f["names"].append(term.lower())         # bare word: match the name
 
-    if not any((f["names"], f["paths"], f["drives"], f["is_dir"] is not None,
+    if not any((f["names"], f["any_names"], f["paths"], f["drives"],
+                f["is_dir"] is not None,
                 f["size_min"], f["size_max"], f["mtime_min"], f["mtime_max"],
                 f["kinds"])):
         raise QueryError("nothing to search for")
     return f
+
+
+def describe_filters(f: dict) -> str:
+    """One line saying how a query was read, in notation rather than prose so
+    it needs no translation: `name *.txt · size ≥ 5.0 MB`."""
+    day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts))
+    parts = [f"name `{n}`" for n in f["names"]]
+    parts += ["name " + " OR ".join(f"`{n}`" for n in g)
+              for g in f.get("any_names", [])]
+    parts += [f"path `{p}`" for p in f["paths"]]
+    parts += [f"drive `{d}`" for d in f["drives"]]
+    parts += [f"kind `{k}`" for k in f["kinds"]]
+    if f["is_dir"] is not None:
+        parts.append("type `folder`" if f["is_dir"] else "type `file`")
+    if f["size_min"] is not None and f["size_min"] == f["size_max"]:
+        parts.append(f"size = {human(f['size_min'])}")
+    else:
+        if f["size_min"] is not None:
+            parts.append(f"size ≥ {human(f['size_min'])}")
+        if f["size_max"] is not None:
+            parts.append(f"size ≤ {human(f['size_max'])}")
+    if f["mtime_min"] is not None:
+        parts.append(f"modified ≥ {day(f['mtime_min'])}")
+    if f["mtime_max"] is not None:
+        parts.append(f"modified ≤ {day(f['mtime_max'])}")
+    return " · ".join(parts)
 
 
 def _apply_size(f: dict, op: str, value: str) -> None:
@@ -5233,6 +5362,22 @@ def _sql_prefilter(f: dict) -> tuple[str, list]:
             where.append("LOWER(p.segment) LIKE ?")
             params.append(f"{head}%" if pat.startswith(head) and
                           ("*" in pat or "?" in pat or "[" in pat) else f"%{head}%")
+    # FTM OU 15 OU 38: one OR of LIKEs, but only when EVERY alternative has a
+    # plain-ASCII literal to anchor on -- one that does not would have to
+    # match rows the others rule out, so the whole group is left to Python.
+    for group in f.get("any_names", []):
+        likes = []
+        for pat in group:
+            head = re.split(r"[*?\[]", pat, 1)[0]
+            if not head or not head.isascii():
+                likes = []
+                break
+            likes.append(f"{head}%" if ("*" in pat or "?" in pat or "[" in pat)
+                         else f"%{head}%")
+        if likes:
+            where.append("(" + " OR ".join(
+                "LOWER(p.segment) LIKE ?" for _ in likes) + ")")
+            params.extend(likes)
     return " AND ".join(where), params
 
 
@@ -5285,6 +5430,9 @@ def search_drives(db_labels, query: str, limit: int = 500,
 
             for full_path, segment, is_dir, size, mtime in rows:
                 if f["names"] and not _name_matches(segment, f["names"]):
+                    continue
+                if any(not any(_name_matches(segment, [alt]) for alt in g)
+                       for g in f["any_names"]):
                     continue
                 if f["exts"] and _file_ext(segment or "") not in f["exts"] and not (
                         not is_dir

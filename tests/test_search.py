@@ -729,3 +729,65 @@ def test_eudora_for_windows_mailboxes_are_email(tmp_path):
     res = search_drives([(db, "VAIO")], "kind:email", check_mounted=False)
     names = sorted(Path(h["path"]).name for h in res["hits"])
     assert names == ["CCMAR.mbx", "In.mbx", "Out.mbx"], names
+
+
+# `>5 MB E *.txt` returned .txt files of every size whose name contained "mb"
+# and "e" (snp.number.25kb.txt, assembly.txt ...): the unit was one space away
+# from its number, so the size became 5 BYTES and `MB` a name, and the `E` the
+# help text talks about became a name as well.
+@pytest.mark.parametrize("q", [
+    "*.txt >5MB", "*.txt >5 MB", "*.txt > 5 MB", "*.txt size>5 MB",
+    "*.txt size > 5 mb", ">5 MB E *.txt", ">5MB AND *.txt", ">5 MB & *.txt",
+])
+def test_a_unit_after_a_space_and_a_spelled_out_and_mean_the_same(q):
+    f = parse_query(q)
+    assert f["names"] == ["*.txt"]
+    assert f["size_min"] == 5 * 1024**2 + 1
+
+
+def test_a_unit_is_only_glued_to_a_size():
+    assert parse_query("modified>2024 MB")["names"] == ["mb"]
+    assert parse_query(">5 MBfoo")["names"] == ["mbfoo"]
+    assert parse_query('>5 "MB"')["names"] == ["mb"]
+
+
+def test_a_connective_is_only_dropped_between_two_terms():
+    assert parse_query("vitamin E")["names"] == ["vitamin", "e"]
+    assert parse_query("E")["names"] == ["e"]
+    assert parse_query('plan "E" final')["names"] == ["plan", "e", "final"]
+    assert parse_query("romeo and juliet")["names"] == ["romeo", "and", "juliet"]
+
+
+# "an Excel with FTM or 15 or 38 in the name" took three searches: every term
+# was ANDed and there was no way to say OR.
+@pytest.mark.parametrize("q", [
+    "*.xlsx FTM OU 15 OU 38", "*.xlsx FTM OR 15 OR 38", "*.xlsx FTM ou 15 ou 38",
+    "*.xlsx FTM|15|38", "*.xlsx FTM | 15 | 38", "FTM OU 15 OU 38 *.xlsx",
+])
+def test_or_between_names_is_one_term_anded_with_the_rest(q):
+    f = parse_query(q)
+    assert f["names"] == ["*.xlsx"]
+    assert f["any_names"] == [["ftm", "15", "38"]]
+
+
+def test_or_is_only_a_connective_between_two_terms():
+    assert parse_query("ou")["names"] == ["ou"]
+    assert parse_query("relatorio OU")["names"] == ["relatorio", "ou"]
+    assert parse_query('sim "ou" nao')["names"] == ["sim", "ou", "nao"]
+    assert parse_query('"plano a" OU "plano b"')["any_names"] == [["plano a", "plano b"]]
+
+
+def test_or_refuses_to_mix_names_with_sizes_or_fields():
+    with pytest.raises(QueryError, match="only works between names"):
+        parse_query(">5GB OU type:folder")
+    with pytest.raises(QueryError, match="only works between names"):
+        parse_query("relatorio OU modified>2024")
+
+
+def test_or_finds_any_of_the_names(searchable):
+    one = {h["path"] for h in search_drives(searchable, "stp*")["hits"]}
+    other = {h["path"] for h in search_drives(searchable, "*.mkv")["hits"]}
+    both = {h["path"] for h in search_drives(searchable, "stp* OU *.mkv")["hits"]}
+    assert one and other and both == one | other
+    narrowed = search_drives(searchable, "stp* OU *.mkv type:folder")["hits"]
+    assert narrowed and all(h["is_dir"] for h in narrowed)

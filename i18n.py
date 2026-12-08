@@ -87,9 +87,10 @@ TRANSLATIONS = {
         "find_kinds_help": "Filtra por categoria em vez de por extensão: vídeo, música, genómica, NGS, jogos… As categorias vêm das regras de etiquetagem automática, e podes acrescentar as tuas em ~/.config/drive-xray/auto_tags.yaml.",
         "find_placeholder": "STP* type:folder",
         "find_button": "🔎 Procurar",
-        "find_help": """Termos combinam-se com E (todos têm de ser verdade).
+        "find_help": """Separa os termos com um espaço — todos têm de ser verdade (não é preciso escrever "E"). Exemplo: `*.txt >5MB`
 
 **Nome** — `STP*` começa por STP · `*.mkv` termina em .mkv · `relatorio` contém a palavra
+**Qualquer um** — `FTM OU 15 OU 38` (ou `FTM|15|38`) basta um dos nomes · `*.xls* FTM OU 15` Excel com FTM ou 15
 **Tipo** — `type:folder` · `type:file`
 **Tamanho** — `>20GB` · `<100MB` · `size:1.5TB`
 **Data** — `modified<2024` antes de 2024 · `modified>2024` depois de 2024 · `modified:2024` durante 2024
@@ -98,6 +99,7 @@ TRANSLATIONS = {
         "find_no_drives": "Ainda não há drives indexadas para procurar.",
         "find_nothing": "Nada corresponde a `{q}` nas {n} drive(s) pesquisadas.",
         "find_count": "{n} resultado(s) em {d} drive(s).",
+        "find_understood": "Interpretado como: {what}",
         "find_truncated": "A mostrar {shown} de {total}. Refina a pesquisa para veres o resto.",
         "find_col_drive": "Drive",
         "find_col_size": "Tamanho",
@@ -497,9 +499,10 @@ TRANSLATIONS = {
         "find_kinds_help": "Filter by category instead of by extension: video, music, genomics, NGS, games… Categories come from the auto-tag rules, and you can add your own in ~/.config/drive-xray/auto_tags.yaml.",
         "find_placeholder": "STP* type:folder",
         "find_button": "🔎 Search",
-        "find_help": """Terms combine with AND (all must hold).
+        "find_help": """Separate terms with a space — all must hold (no need to type "AND"). Example: `*.txt >5MB`
 
 **Name** — `STP*` starts with STP · `*.mkv` ends in .mkv · `report` contains the word
+**Any of** — `FTM OR 15 OR 38` (or `FTM|15|38`) one of the names is enough · `*.xls* FTM OR 15` Excel with FTM or 15
 **Type** — `type:folder` · `type:file`
 **Size** — `>20GB` · `<100MB` · `size:1.5TB`
 **Date** — `modified<2024` before 2024 · `modified>2024` after 2024 · `modified:2024` during 2024
@@ -508,6 +511,7 @@ TRANSLATIONS = {
         "find_no_drives": "No drives indexed yet to search.",
         "find_nothing": "Nothing matches `{q}` across the {n} drive(s) searched.",
         "find_count": "{n} match(es) across {d} drive(s).",
+        "find_understood": "Understood as: {what}",
         "find_truncated": "Showing {shown} of {total}. Narrow the query to see the rest.",
         "find_col_drive": "Drive",
         "find_col_size": "Size",

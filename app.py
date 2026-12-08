@@ -53,7 +53,7 @@ from drive_xray import (
     tags_get, tags_set, tags_search, notes_get, notes_get_all, notes_set,
     compute_auto_tags, AUTO_TAGS_YAML_PATH, write_default_auto_tag_rules,
     get_auto_tag_rules,
-    search_drives, QueryError, stale_drives, dedupe_readiness,
+    search_drives, describe_filters, QueryError, stale_drives, dedupe_readiness,
     known_kinds,
 )
 
@@ -1492,6 +1492,10 @@ with tab_find:
                 st.error(t("find_bad_query", err=str(_exc)))
                 _res = None
             if _res is not None:
+                # Say how the query was read: a typo that turns a size into a
+                # name still returns rows, and rows look like an answer.
+                st.caption(t("find_understood",
+                             what=describe_filters(_res["filters"])))
                 for _err in _res["errors"]:
                     st.warning(t("find_skipped", err=_err))
                 if not _res["hits"]:

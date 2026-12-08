@@ -253,6 +253,10 @@ def test_importing_a_folder_does_not_rewrite_the_databases(tmp_path, monkeypatch
     """`dx import-folder ~/OneDrive/dbs` opened every .db with open_db purely
     to read its label, migrating and rewriting all of them — one upload each,
     for a read."""
+    # import_folder runs in-process, so conftest's DRIVE_XRAY_NO_REGISTRY (set
+    # for subprocesses only) does not cover it: without this the test wrote
+    # "a" and "b" into the developer's real registry on every run.
+    monkeypatch.setattr(dx, "REGISTRY_PATH", tmp_path / "registry.json")
     folder = tmp_path / "dbs"
     folder.mkdir()
     for name in ("a", "b"):
