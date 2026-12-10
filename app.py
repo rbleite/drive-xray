@@ -54,7 +54,7 @@ from drive_xray import (
     compute_auto_tags, AUTO_TAGS_YAML_PATH, write_default_auto_tag_rules,
     get_auto_tag_rules,
     search_drives, describe_filters, QueryError, stale_drives, dedupe_readiness,
-    known_kinds,
+    known_kinds, known_drives,
 )
 
 
@@ -1463,7 +1463,9 @@ with tab_find:
     st.subheader(t("find_title"))
     st.caption(t("find_intro"))
 
-    _find_reg = [(e["db"], e["label"]) for e in registry_list() if e["exists"]]
+    # the same drives the sidebar lists, not the registry alone: a drive
+    # indexed from this app is never registered (known_drives)
+    _find_reg = known_drives()
     if not _find_reg:
         st.info(t("find_no_drives"))
     else:

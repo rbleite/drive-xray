@@ -1459,6 +1459,45 @@ def get_db_dir() -> Path:
     return _DEFAULT_DB_DIR
 
 
+def known_drives() -> list[tuple[Path, str]]:
+    """Every drive index this machine knows about, as (db, label) pairs.
+
+    The .db files in the configured db folder, plus whatever the registry
+    lists (dbs kept elsewhere), each once. This is what the app's sidebar
+    has always shown; the search and report commands used the registry
+    alone -- and a drive indexed from the app is never registered, because
+    the app passes --db. On a new machine the registry is empty, so
+    `find` answered "no drives to search" with the index right there.
+
+    Labels come from the db itself (drive.label), else the registry, else
+    the file name. A file that is not a drive index is skipped.
+    """
+    reg = {e["db"].resolve(): e for e in registry_list() if e["exists"]}
+    paths: dict[Path, None] = {}
+    try:
+        for p in sorted(get_db_dir().glob("*.db")):
+            paths[p.resolve()] = None
+    except OSError:
+        pass
+    for p in reg:
+        paths[p] = None
+    out: list[tuple[Path, str]] = []
+    for db in paths:
+        label = None
+        try:
+            with contextlib.closing(open_db_readonly(db)) as c:
+                row = c.execute("SELECT label FROM drive LIMIT 1").fetchone()
+            label = row[0] if row else None
+        except sqlite3.Error:
+            if db not in reg:
+                continue            # not a drive index
+        if not label:
+            label = reg[db]["label"] if db in reg else db.stem
+        out.append((db, label))
+    out.sort(key=lambda x: x[1].lower())
+    return out
+
+
 def import_folder(folder: Path) -> list[dict]:
     """Scan `folder` for .db files and register each in the central registry.
 
@@ -5812,8 +5851,7 @@ def main():
                 except Exception:
                     pairs.append((db, db.stem))
         else:
-            pairs = [(e["db"], e["label"]) for e in registry_list()
-                     if e["exists"]]
+            pairs = known_drives()
         if not pairs:
             sys.exit("no indexed drives — run `dx index` first")
 
@@ -5856,7 +5894,7 @@ def main():
                 except Exception as exc:
                     print(f"  skip {db}: {exc}", file=sys.stderr)
         else:
-            db_labels = [(e["db"], e["label"]) for e in registry_list() if e["exists"]]
+            db_labels = known_drives()
         if not db_labels:
             sys.exit("no drives to search — run `dx index` first, or pass --db")
         try:
@@ -5886,8 +5924,7 @@ def main():
                 print(f"\n  {total} match(es) across {len(res['drives'])} drive(s)")
     elif args.cmd == "cross-dedupe":
         if args.use_all or not args.dbs:
-            reg = registry_list()
-            db_labels = [(e["db"], e["label"]) for e in reg if e["exists"]]
+            db_labels = known_drives()
         else:
             db_labels = []
             for db in args.dbs:
@@ -5931,8 +5968,7 @@ def main():
 
     elif args.cmd == "single-copy":
         if args.use_all or not args.dbs:
-            reg = registry_list()
-            db_labels = [(e["db"], e["label"]) for e in reg if e["exists"]]
+            db_labels = known_drives()
         else:
             db_labels = []
             for db in args.dbs:
