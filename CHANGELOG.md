@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`find` said "no drives to search" with the drive right there.** The app
+  lists the indexes in the db folder; `find`, `compose`, `cross-dedupe`,
+  `single-copy` and the app's own search tab used the drive registry alone,
+  and a drive indexed from the app is never registered. On a new machine
+  every search found nothing. They now all use `known_drives()`: the db
+  folder's indexes plus the registered ones, each once.
+
 ## [1.6.5] — 2026-12-08
 
 ### Fixed
